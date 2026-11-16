@@ -6,37 +6,40 @@
 Module.register("MMM-Blitzer", {
     defaults: {
         latitude: 52.5200,
-        longitude: 13.4050, 
-        radius: 10, 
+        longitude: 13.4050,
+        radius: 10, // in km
+        types: ["ts", 0, 1, 2, 3, 4, 5, 6],
         updateInterval: 10 * 60 * 1000,
     },
 
     start: function() {
         this.loaded = false;
+        this.blitzer = [];
         this.getData();
         this.scheduleUpdate();
     },
 
+    // The request runs in node_helper.js: the blitzer.de API sends no CORS
+    // headers, so the browser cannot fetch it directly.
     getData: function() {
-        const url = `https://cdn2.atudo.net/api/4.0/pois.php?type=ts,0,1,2,3,4,5,6&box=${this.config.latitude - 0.1},${this.config.longitude - 0.1},${this.config.latitude + 0.1},${this.config.longitude + 0.1}&z=18`;
-        fetch(url)
-            .then(response => response.json())
-            .then(data => {
-                this.processData(data.pois);
-            })
-            .catch(error => {
-                console.error("Error fetching data: ", error);
-            });
+        this.sendSocketNotification("BLITZER_GET_DATA", {
+            identifier: this.identifier,
+            config: this.config
+        });
     },
 
-    processData: function(data) {
-        this.blitzer = data.map(blitzer => ({
-            type: blitzer.type,
-            street: blitzer.address ? blitzer.address.street : "Unknown",
-            max_speed: blitzer.vmax ? blitzer.vmax : "Unknown"
-        }));
-        this.loaded = true;
-        this.updateDom();
+    socketNotificationReceived: function(notification, payload) {
+        if (!payload || payload.identifier !== this.identifier) {
+            return;
+        }
+        if (notification === "BLITZER_DATA") {
+            this.blitzer = payload.blitzer;
+            this.loaded = true;
+            this.updateDom();
+        } else if (notification === "BLITZER_ERROR") {
+            // Keep showing the last known data; only log the error.
+            Log.error(`MMM-Blitzer: ${payload.error}`);
+        }
     },
 
     scheduleUpdate: function() {
@@ -65,10 +68,15 @@ Module.register("MMM-Blitzer", {
 
         const list = document.createElement("ul");
         list.style.textAlign = "right";
-        list.style.listStyleType = "none"; 
+        list.style.listStyleType = "none";
+        if (this.blitzer.length === 0) {
+            const listItem = document.createElement("li");
+            listItem.textContent = "Keine Blitzer im Umkreis";
+            list.appendChild(listItem);
+        }
         this.blitzer.forEach(blitzer => {
             const listItem = document.createElement("li");
-            listItem.innerHTML = `${blitzer.street}, ${blitzer.max_speed} km/h`;
+            listItem.textContent = `${blitzer.street}, ${blitzer.max_speed} km/h`;
             list.appendChild(listItem);
         });
         wrapper.appendChild(list);

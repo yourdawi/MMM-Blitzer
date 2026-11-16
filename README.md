@@ -32,7 +32,13 @@ Add to config
 			config: {
 				latitude: 52.5200, 
 				longitude: 13.4050, 
-				radius: 10 // in km
+				radius: 10, // in km
+				// optional:
+				// types: ["ts", 0, 1, 2, 3, 4, 5, 6], // blitzer.de POI types
+				// updateInterval: 10 * 60 * 1000 // in ms
 			}
 		}
 ```
+
+Data is fetched server side in `node_helper.js` from `https://www.blitzer.de/karte/api/markers`
+(the old `cdn2.atudo.net` backend no longer responds).
